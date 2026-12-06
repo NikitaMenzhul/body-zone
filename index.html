@@ -2046,7 +2046,7 @@ if(TGA){
   const CS=TGA.CloudStorage,CH=3800;let ct=0;
   window.tgCloudSave=()=>{if(!CS)return;clearTimeout(ct);ct=setTimeout(()=>{const s=JSON.stringify(S),n=Math.ceil(s.length/CH);if(n>120)return;
     for(let i=0;i<n;i++)CS.setItem('s'+i,s.slice(i*CH,(i+1)*CH));CS.setItem('sn',String(n)+':'+S.ts)},2500)};
-  if(CS)try{CS.getItem('sn',(e,v)=>{if(e||!v)return save();const [n,ts]=v.split(':').map(Number);if(!(ts>(S.ts||0)))return;
+  if(CS)try{CS.getItem('sn',(e,v)=>{if(e||!v)return save();const [n,ts]=v.split(':').map(Number);if(!(ts>(S.ts||0)+3000))return;try{if(sessionStorage.getItem('bz_cs'))return;sessionStorage.setItem('bz_cs','1')}catch(_){}
     CS.getItems(Array.from({length:n},(_,i)=>'s'+i),(e2,o)=>{if(e2||!o)return;try{const s=JSON.parse(Array.from({length:n},(_,i)=>o['s'+i]||'').join(''));localStorage.setItem('bodyzone',JSON.stringify(s));location.reload()}catch(_){}})})}catch(e){}
 }
 fillProfile();renderNorm();renderAll();renderPlan();renderProgram();renderCards();renderFocus();renderTarget();renderPrefs();renderLifts();renderRecipes();renderPBtn();renderRings();renderNeeds();renderStage(false);checkEvolution();renderCoach();route();
