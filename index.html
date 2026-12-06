@@ -955,7 +955,7 @@ const ctx=()=>S.profile?`Пользователь: ${S.profile.name}, ${S.profil
 function parseJSON(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('ИИ ответил не в том формате');return JSON.parse(t.slice(a,b+1))}
 const EMBED_KEY='';/* сюда можно вписать ключ Gemini для своей копии сайта */
 const aiCfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('bz_ai')||'{}')}catch(e){}return {key:c.key||EMBED_KEY,model:c.model||'gemini-3.8-flash'}};
-const AI_PROXY='__AI_PROXY__'.startsWith('__')?'':'__AI_PROXY__';/* адрес Cloudflare Worker, подставляется при сборке для Telegram */
+const AI_PROXY='https://bz-ai.menzulnikita.workers.dev'.startsWith('__')?'':'https://bz-ai.menzulnikita.workers.dev';/* адрес Cloudflare Worker, подставляется при сборке для Telegram */
 const aiMode=()=>sample?'claude':aiCfg().key?'gemini':AI_PROXY?'proxy':'none';
 async function proxyAsk(prompt,images){const ims=[];for(const im of images||[])ims.push({type:im.type||'image/jpeg',data:await b64(im)});
   let r;try{r=await fetch(AI_PROXY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,images:ims,initData:(window.TGA&&TGA.initData)||''})})}catch(e){throw {message:'нет связи с сервером ИИ. Проверьте интернет'}}
