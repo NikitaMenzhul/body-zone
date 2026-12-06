@@ -5,7 +5,9 @@
 // Variables (optional):
 //   ALLOW_WEB   — "1", чтобы ИИ работал и при открытии сайта в обычном браузере (без Telegram)
 //   ORIGIN      — адрес сайта, например https://ваш-логин.github.io
-const MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+// порядок: быстрые модели первыми; на каждую попытку — не дольше 25 секунд
+const MODELS = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function checkInitData(initData, botToken) {
   if (!initData || !botToken) return null;
@@ -47,18 +49,25 @@ export default {
 
     const tried = [];
     for (const m of MODELS) {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY }, body: payload,
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let r;
+        try {
+          r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY }, body: payload,
+            signal: AbortSignal.timeout(25000),
+          });
+        } catch (e) { tried.push(`${m}: таймаут`); break; }
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) {
+          const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+          if (text) return out({ text, model: m });
+          tried.push(`${m}: пустой ответ`); break;
+        }
         tried.push(`${m}: ${r.status}`);
         if (r.status === 401 || r.status === 403) return out({ error: 'Google не принял ключ сервера' }, 502);
-        continue;
+        if ((r.status === 503 || r.status === 429) && attempt === 0) { await sleep(1500); continue; }
+        break;
       }
-      const text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-      if (text) return out({ text, model: m });
-      tried.push(`${m}: пустой ответ`);
     }
     return out({ error: 'Gemini не ответил: ' + tried.join('; ') }, 502);
   },
