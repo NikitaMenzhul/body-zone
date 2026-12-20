@@ -970,19 +970,19 @@ const FOOD_PROMPT=`Ты — ИИ-нутрициолог фитнес-ассис�
 `+REF;
 const GOALS={lose:'похудеть',keep:'поддерживать форму',gain:'набрать мышцы'};
 const ctx=()=>S.profile?`Пользователь: ${S.profile.name}, ${S.profile.sex==='m'?'мужчина':'женщина'}, ${S.profile.age} лет, ${S.profile.h} см, ${S.profile.w} кг, цель — ${GOALS[S.profile.goal]}, норма ${S.norm.kcal} ккал, Б ${S.norm.p} г, Ж ${S.norm.f} г, У ${S.norm.c} г. Сегодня съедено: ${r0(totals().kcal)} ккал, белка ${r0(totals().p)} г; выпито воды: ${waterN()} из 8 стаканов; тренировка сегодня: ${S.wk[today()]||S.warm[today()]?'была':'не было'}. Уровень персонажа: ${level()}.`:'Профиль не заполнен.';
-function parseJSON(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('ИИ ответил не в том формате');return JSON.parse(t.slice(a,b+1))}
+function parseJSON(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('ИИ ответил не в том формате');const x=t.slice(a,b+1);try{return JSON.parse(x)}catch(e){try{return JSON.parse(x.replace(/,\s*([\]}])/g,'$1'))}catch(_){throw new Error('ИИ прислал неполный ответ, нажмите ещё раз')}}}
 const EMBED_KEY='';/* сюда можно вписать ключ Gemini для своей копии сайта */
 const aiCfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('bz_ai')||'{}')}catch(e){}return {key:c.key||EMBED_KEY,model:c.model||'gemini-3.8-flash'}};
 const AI_PROXY='https://bz-ai.menzulnikita.workers.dev'.startsWith('__')?'':'https://bz-ai.menzulnikita.workers.dev';/* адрес Cloudflare Worker, подставляется при сборке для Telegram */
 const aiMode=()=>sample?'claude':aiCfg().key?'gemini':AI_PROXY?'proxy':'none';
 async function proxyAsk(prompt,images,onText){const ims=[];for(const im of images||[])ims.push({type:im.type||'image/jpeg',data:await b64(im)});
-  let r;try{r=await fetch(AI_PROXY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,images:ims,stream:!!onText,initData:(window.TGA&&TGA.initData)||''})})}catch(e){throw {message:'нет связи с сервером ИИ. Проверьте интернет'}}
+  let r;try{r=await fetch(AI_PROXY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,images:ims,stream:!!onText,json:/только JSON/.test(prompt),initData:(window.TGA&&TGA.initData)||''})})}catch(e){throw {message:'нет связи с сервером ИИ. Проверьте интернет'}}
   if(r.ok&&r.body&&/event-stream/.test(r.headers.get('content-type')||'')){/* ответ по кусочкам — текст появляется сразу */
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='',err='';
     for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
       while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data:'))continue;
         try{const j=JSON.parse(ev.slice(5));if(j.t){text+=j.t;onText&&onText({text})}if(j.error)err=j.error}catch(e){}}}
-    if(!text)throw {message:err||'пустой ответ ИИ'};return text}
+    if(err||!text)throw {message:err||'пустой ответ ИИ'};return text}
   const j=await r.json().catch(()=>({}));if(!r.ok||!j.text)throw {message:j.error||('сервер ИИ ответил '+r.status)};onText&&onText({text:j.text});return j.text}
 if(AI_PROXY)setTimeout(()=>fetch(AI_PROXY).catch(()=>{}),800);/* разогрев сервера ИИ при запуске */
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
@@ -1021,7 +1021,7 @@ let photoBlob=null;
 $('#photo').addEventListener('change',e=>{const f=e.target.files[0];if(f)loadPhoto(f)});
 async function loadPhoto(f){
   const img=new Image();img.src=URL.createObjectURL(f);await img.decode();
-  const k=Math.min(1,1024/Math.max(img.width,img.height)),cv=document.createElement('canvas');
+  const k=Math.min(1,800/Math.max(img.width,img.height)),cv=document.createElement('canvas');
   cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
   photoBlob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.85));
   $('#photoPrev').innerHTML=`<img alt="Фото блюда" src="${URL.createObjectURL(photoBlob)}">Нажмите, чтобы выбрать другое фото`;
