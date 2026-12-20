@@ -975,9 +975,16 @@ const EMBED_KEY='';/* сюда можно вписать ключ Gemini для 
 const aiCfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('bz_ai')||'{}')}catch(e){}return {key:c.key||EMBED_KEY,model:c.model||'gemini-3.8-flash'}};
 const AI_PROXY='https://bz-ai.menzulnikita.workers.dev'.startsWith('__')?'':'https://bz-ai.menzulnikita.workers.dev';/* адрес Cloudflare Worker, подставляется при сборке для Telegram */
 const aiMode=()=>sample?'claude':aiCfg().key?'gemini':AI_PROXY?'proxy':'none';
-async function proxyAsk(prompt,images){const ims=[];for(const im of images||[])ims.push({type:im.type||'image/jpeg',data:await b64(im)});
-  let r;try{r=await fetch(AI_PROXY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,images:ims,initData:(window.TGA&&TGA.initData)||''})})}catch(e){throw {message:'нет связи с сервером ИИ. Проверьте интернет'}}
-  const j=await r.json().catch(()=>({}));if(!r.ok||!j.text)throw {message:j.error||('сервер ИИ ответил '+r.status)};return j.text}
+async function proxyAsk(prompt,images,onText){const ims=[];for(const im of images||[])ims.push({type:im.type||'image/jpeg',data:await b64(im)});
+  let r;try{r=await fetch(AI_PROXY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,images:ims,stream:!!onText,initData:(window.TGA&&TGA.initData)||''})})}catch(e){throw {message:'нет связи с сервером ИИ. Проверьте интернет'}}
+  if(r.ok&&r.body&&/event-stream/.test(r.headers.get('content-type')||'')){/* ответ по кусочкам — текст появляется сразу */
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='',err='';
+    for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+      while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(!ev.startsWith('data:'))continue;
+        try{const j=JSON.parse(ev.slice(5));if(j.t){text+=j.t;onText&&onText({text})}if(j.error)err=j.error}catch(e){}}}
+    if(!text)throw {message:err||'пустой ответ ИИ'};return text}
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.text)throw {message:j.error||('сервер ИИ ответил '+r.status)};onText&&onText({text:j.text});return j.text}
+if(AI_PROXY)setTimeout(()=>fetch(AI_PROXY).catch(()=>{}),800);/* разогрев сервера ИИ при запуске */
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
 async function gemini(prompt,images){
   const {key,model}=aiCfg();const parts=[{text:prompt}];
@@ -1003,7 +1010,7 @@ async function gemini(prompt,images){
 async function ask(prompt,opts={}){
   if(sample){const r=await sample(prompt,Object.assign({modelTier:'default'},opts));return r.text}
   if(aiCfg().key){const t=await gemini(prompt,opts.images);if(opts.onText)opts.onText({text:t});return t}
-  if(AI_PROXY){const t=await proxyAsk(prompt,opts.images);if(opts.onText)opts.onText({text:t});return t}
+  if(AI_PROXY)return await proxyAsk(prompt,opts.images,opts.onText);
   throw {message:'ИИ не подключён. Откройте «Профиль» → «Подключение ИИ» и вставьте ключ Gemini'};
 }
 function busy(btn,on,txt){btn.disabled=on;btn.innerHTML=on?`<span class="spin"></span>${txt}`:btn.dataset.l}
@@ -1181,7 +1188,7 @@ const G=(()=>{
   if(!window.THREE||!THREE.GLTFLoader){stage.insertAdjacentHTML('beforeend','<div class="nogl">3D не загрузилось. Обновите страницу.</div>');return api}
   const T=THREE;let renderer;
   try{renderer=new T.WebGLRenderer({antialias:true,alpha:true})}catch(e){stage.insertAdjacentHTML('beforeend','<div class="nogl">Ваш браузер не поддерживает 3D.</div>');return api}
-  renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio||1));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
   stage.prepend(renderer.domElement);
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(26,1,0.1,50);cam.position.set(0,1.5,8.3);cam.lookAt(0,1.18,0);
